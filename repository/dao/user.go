@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"gorm.io/gorm"
@@ -295,6 +296,20 @@ func (d *UserDAO) Select(ctx context.Context, req request.SelectReq) ([]model.It
 		return nil, nil
 	}
 
+	query, err := d.buildSelectQuery(ctx, req)
+	if err != nil {
+		return nil, errors.New("查询 Item 失败")
+	}
+
+	var items []model.Item
+	if err := query.Find(&items).Error; err != nil {
+		return nil, errors.New("查询 Item 失败")
+	}
+
+	return items, nil
+}
+
+func (d *UserDAO) buildSelectQuery(ctx context.Context, req request.SelectReq) (*gorm.DB, error) {
 	query := d.DB.WithContext(ctx).Model(&model.Item{})
 
 	if req.ProjectID != 0 {
@@ -302,11 +317,13 @@ func (d *UserDAO) Select(ctx context.Context, req request.SelectReq) ([]model.It
 	}
 
 	if len(req.Tags) > 0 {
-		tagConditions := make([]string, 0)
 		for _, tag := range req.Tags {
-			tagConditions = append(tagConditions, fmt.Sprintf("JSON_CONTAINS(tags, '\"%s\"')", tag))
+			tagJSON, err := json.Marshal(tag)
+			if err != nil {
+				return nil, err
+			}
+			query = query.Where("JSON_CONTAINS(tags, ?)", string(tagJSON))
 		}
-		query = query.Where(strings.Join(tagConditions, " AND "))
 	}
 
 	if len(req.Statuses) > 0 {
@@ -359,12 +376,7 @@ func (d *UserDAO) Select(ctx context.Context, req request.SelectReq) ([]model.It
 		query = query.Order("created_at DESC, id DESC").Limit(req.PageSize).Offset(offset)
 	}
 
-	var items []model.Item
-	if err := query.Find(&items).Error; err != nil {
-		return nil, errors.New("查询 Item 失败")
-	}
-
-	return items, nil
+	return query, nil
 }
 
 func (d *UserDAO) AuditItem(ctx context.Context, ItemId uint, Status model.ItemStatus, Reason string, id uint) error {

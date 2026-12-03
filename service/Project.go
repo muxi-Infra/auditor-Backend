@@ -193,7 +193,8 @@ func (s *ProjectService) Update(ctx context.Context, id uint, req request.Update
 		if er == nil {
 			var detailResp response.GetDetailResp
 			if er = json.Unmarshal([]byte(r), &detailResp); er != nil {
-				log.Println(detailResp)
+				log.Printf("unmarshal project detail cache failed (project_id=%d): %v", id, er)
+				return
 			}
 			detailResp.Description = req.Description
 			detailResp.AuditRule = req.AuditRule

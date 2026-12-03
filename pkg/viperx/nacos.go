@@ -37,7 +37,6 @@ func NewVipperSettingFromNacos(path string) *VipperSetting {
 
 func getConfigFromNacos() (string, error) {
 	server, port, namespace, user, pass, group, dataId := parseNacosDSN()
-	fmt.Println(server, port, namespace, user, pass, group, dataId)
 
 	serverConfigs := []constant.ServerConfig{
 		{
