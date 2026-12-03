@@ -5,6 +5,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"net/http"
+	"strings"
 	"time"
 
 	api_errors "github.com/muxi-Infra/auditor-Backend/api/errors"
@@ -116,6 +117,48 @@ func (lm *LoggerMiddleware) MiddlewareFunc() gin.HandlerFunc {
 	}
 }
 
+const redactedValue = "[REDACTED]"
+
+var sensitiveHeaderSubstrings = []string{
+	"authorization",
+	"api_key",
+	"apikey",
+	"api-key",
+	"cookie",
+	"token",
+	"secret",
+	"password",
+	"credential",
+}
+
+func isSensitiveHeader(key string) bool {
+	lower := strings.ToLower(key)
+	for _, s := range sensitiveHeaderSubstrings {
+		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// sanitizeHeaders 返回脱敏后的请求头副本，避免在日志中明文打印凭据且不修改原始请求头
+func sanitizeHeaders(headers http.Header) http.Header {
+	if headers == nil {
+		return nil
+	}
+	sanitized := make(http.Header, len(headers))
+	for k, vals := range headers {
+		if isSensitiveHeader(k) {
+			sanitized[k] = []string{redactedValue}
+			continue
+		}
+		cp := make([]string, len(vals))
+		copy(cp, vals)
+		sanitized[k] = cp
+	}
+	return sanitized
+}
+
 // 提取的日志逻辑：记录自定义错误日志
 func (lm *LoggerMiddleware) logCustomError(customError *errorx.CustomError, ctx *gin.Context) {
 	lm.log.Error("处理请求出错",
@@ -124,7 +167,7 @@ func (lm *LoggerMiddleware) logCustomError(customError *errorx.CustomError, ctx 
 		logger.String("ip", ctx.ClientIP()),
 		logger.String("path", ctx.Request.URL.Path),
 		logger.String("method", ctx.Request.Method),
-		logger.String("headers", fmt.Sprintf("%v", ctx.Request.Header)),
+		logger.String("headers", fmt.Sprintf("%v", sanitizeHeaders(ctx.Request.Header))),
 		logger.Int("httpCode", customError.HttpCode),
 		logger.Int("code", customError.Code),
 		logger.String("msg", customError.Msg),
@@ -143,7 +186,7 @@ func (lm *LoggerMiddleware) logUnexpectedError(err error, ctx *gin.Context) {
 		logger.String("ip", ctx.ClientIP()),
 		logger.String("path", ctx.Request.URL.Path),
 		logger.String("method", ctx.Request.Method),
-		logger.String("headers", fmt.Sprintf("%v", ctx.Request.Header)),
+		logger.String("headers", fmt.Sprintf("%v", sanitizeHeaders(ctx.Request.Header))),
 	)
 }
 func (lm *LoggerMiddleware) commonInfo(ctx *gin.Context) {
@@ -152,7 +195,7 @@ func (lm *LoggerMiddleware) commonInfo(ctx *gin.Context) {
 		logger.String("ip", ctx.ClientIP()),
 		logger.String("path", ctx.Request.URL.Path),
 		logger.String("method", ctx.Request.Method),
-		logger.String("headers", fmt.Sprintf("%v", ctx.Request.Header)),
+		logger.String("headers", fmt.Sprintf("%v", sanitizeHeaders(ctx.Request.Header))),
 	)
 }
 
