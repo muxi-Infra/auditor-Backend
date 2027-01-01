@@ -71,3 +71,20 @@ service {
 ```go
 sdk (方便外部服务使用的包) 与 langchain 部分都根据领域原则独立成包，但审核的具体服务如user、project等都不独立，model、service等写在了一起，亟待优化。
 ```
+
+## Nacos SDK v2
+
+配置仍通过 `NACOS_DSN` 读取，DSN 格式、用户名/密码、namespace、group 和 dataId 不变；未指定 namespace 或指定 `public` 时读取公共命名空间。
+SDK v2.3.6 使用 gRPC；部署时除了 Nacos HTTP 端口，还要确认应用容器可连接其对应 gRPC 端口（默认 HTTP 端口 + 1000，例如 8848/9848）。
+原 SDK snapshot/cache 与应用本地配置后备路径保留；空或不存在的配置视为读取失败，避免 Viper 读取出零值配置。
+
+使用隔离在回环地址上的 Nacos 2.5.2 / 3.2.0 实例进行闭环验证（需预先创建专用非 public namespace；凭据通过环境变量提供）：
+
+```bash
+export NACOS_TEST_ADDR=127.0.0.1:18848
+export NACOS_TEST_NAMESPACE=your-test-namespace
+# 按测试实例设置 NACOS_TEST_USERNAME、NACOS_TEST_PASSWORD
+go test ./pkg/viperx -run TestNacosConfigIntegration -count=1
+```
+
+测试仅发布/读取/清理唯一 group 中的合成配置，不启动业务进程或访问生产服务。
